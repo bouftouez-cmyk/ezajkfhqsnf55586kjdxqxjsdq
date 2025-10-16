@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Twitter Profile Scraper Bot</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Twitter Profile Scraper Bot</h1>
+            <div class="status" id="status">
+                <span class="status-indicator" id="statusIndicator"></span>
+                <span id="statusText">Idle</span>
+            </div>
+        </header>
+
+        <div class="section">
+            <h3>Reference Profiles</h3>
+            <div class="profile-input-section">
+                <div class="input-group">
+                    <input type="text" id="profileInput" placeholder="Enter Twitter URL (https://x.com/username) or username" />
+                    <button type="button" id="addProfile">Add</button>
+                </div>
+                <div class="bulk-input-section">
+                    <label for="bulkProfileInput">Add Multiple Profiles (one per line):</label>
+                    <textarea id="bulkProfileInput" placeholder="Paste multiple URLs or usernames, one per line:&#10;https://x.com/user1&#10;https://x.com/user2&#10;user3&#10;@user4" rows="4"></textarea>
+                    <button type="button" id="addBulkProfiles">Add All Profiles</button>
+                </div>
+            </div>
+            <div id="profileList" class="profile-list"></div>
+        </div>
+
+        <div class="section">
+            <h3>🎯 Scraping Sources</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label>Extract from:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="extractFromFollowing"> Following of accounts</label>
+                        <label><input type="checkbox" id="extractFromFollowers"> Followers of accounts</label>
+                        <label><input type="checkbox" id="extractFromComments" checked> Comments under posts</label>
+                    </div>
+                </div>
+
+                <div class="setting-item" id="postsSettingsSection">
+                    <label for="postsPerAccount">Posts per account:</label>
+                    <input type="number" id="postsPerAccount" value="5" min="1" max="50" />
+
+                    <label for="maxPostDate">Max post age (days):</label>
+                    <input type="number" id="maxPostDate" value="30" min="1" max="365" />
+
+                    <label for="maxCommentsPerPost">Max comments per post:</label>
+                    <input type="number" id="maxCommentsPerPost" value="100" min="10" max="1000" />
+
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="extractSpamComments"> Extract spam comments (Show probable spam)</label>
+                    </div>
+                    <small class="help-text">Comments extraction: Posts from last X days (excluding retweets), with pagination for more comments. Spam comments require additional API calls.</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>📨 Global DM Filter</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="requireCanDM" checked> Only extract users who can receive DMs</label>
+                    </div>
+                    <small class="help-text">Applies to ALL extraction sources: Following, Followers, and Comments</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>📋 Filter Settings</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label for="minFollowers">Min Followers:</label>
+                    <input type="number" id="minFollowers" value="1000" min="0" />
+                </div>
+
+                <div class="setting-item">
+                    <label for="maxFollowers">Max Followers (0 = no limit):</label>
+                    <input type="number" id="maxFollowers" value="0" min="0" />
+                </div>
+
+                <div class="setting-item">
+                    <label>🚫 Exclude Profiles:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="excludeWithLink"> Exclude profiles with bio link</label>
+                        <label><input type="checkbox" id="excludeVerifiedFollowers"> Exclude verified (blue checkmark) profiles</label>
+                        <label><input type="checkbox" id="requireVerified"> 🔵 Only verified profiles (exclude non-verified)</label>
+                    </div>
+                    <small class="help-text">Min/Max followers are always enforced - no need for separate exclusion</small>
+                </div>
+
+                <div class="setting-item">
+                    <label>Sensitive Content Filter:</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="sensitiveMode" value="any" id="sensitiveModeAny" checked> Any profiles</label>
+                        <label><input type="radio" name="sensitiveMode" value="exclude" id="sensitiveModeExclude"> Exclude sensitive profiles</label>
+                        <label><input type="radio" name="sensitiveMode" value="only" id="sensitiveModeOnly"> Only sensitive profiles</label>
+                    </div>
+                    <small class="help-text">Filter profiles based on Twitter's "possibly_sensitive" flag</small>
+                </div>
+
+                <div class="setting-item">
+                    <label>Recursion Mode:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="scrapeMatchedFollowings"> Scrape networks of found profiles</label>
+                        <label><input type="checkbox" id="scrapeReferenceFollowings"> Scrape networks of reference profiles</label>
+                        <label><input type="checkbox" id="autoReferenceFoundProfiles"> 🔥 Auto-reference found profiles for deeper scraping</label>
+                    </div>
+                    <small class="help-text">Networks include: following, followers, comments, and likes based on your extraction settings above</small>
+                </div>
+
+                <div class="setting-item">
+                    <label>🔥 Advanced Queue Options:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="addAllFollowersToQueue"> Add ALL extracted users directly (ignore filter conditions)</label>
+                        <small class="help-text">⚠️ This will add ALL users from your selected sources to results, bypassing bio link filters. Use with caution!</small>
+                    </div>
+                </div>
+
+                <div class="setting-item">
+                    <label>Link Filter Mode:</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="linkMode" value="any" id="linkModeAny"> Any link in bio</label>
+                        <label><input type="radio" name="linkMode" value="specific" id="linkModeSpecific" checked> Specific keywords</label>
+                        <label><input type="radio" name="linkMode" value="none" id="linkModeNone"> No link required</label>
+                        <label><input type="radio" name="linkMode" value="forbidden" id="linkModeForbidden"> No link allowed</label>
+                    </div>
+                </div>
+
+                <div class="setting-item" id="specificLinksSection">
+                    <label>Required Bio Link Keywords:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="linkMylinks" checked> mylinks</label>
+                        <label><input type="checkbox" id="linkLink" checked> link</label>
+                        <label><input type="checkbox" id="linkOnlyfans" checked> onlyfans</label>
+                        <label><input type="checkbox" id="linkBeacon" checked> beacon</label>
+                    </div>
+                    <div class="custom-keywords">
+                        <input type="text" id="customKeyword" placeholder="Add custom keyword" />
+                        <button id="addKeyword">Add</button>
+                    </div>
+                    <div id="customKeywordsList" class="custom-keywords-list"></div>
+                </div>
+
+                </div>
+                <div class="setting-item">
+                    <label>Bio Filter Mode:</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="bioMode" value="any" id="bioModeAny"> Any bio</label>
+                        <label><input type="radio" name="bioMode" value="specific" id="bioModeSpecific" checked> Specific keywords</label>
+                        <label><input type="radio" name="bioMode" value="none" id="bioModeNone"> No bio required</label>
+                        <label><input type="radio" name="bioMode" value="forbidden" id="bioModeForbidden"> No bio allowed</label>
+                    </div>
+                </div>
+
+                <div class="setting-item" id="specificBioSection">
+                    <label>Required Bio Keywords:</label>
+                    <div class="custom-keywords">
+                        <input type="text" id="customBioKeyword" placeholder="Add custom keyword" />
+                        <button type="button" id="addBioKeyword">Add</button>
+                    </div>
+                    <div id="customBioKeywordsList" class="custom-keywords-list"></div>
+                    <div class="bulk-input-section">
+                        <label for="bulkBioKeywordInput">Add Multiple Bio Keywords (one per line):</label>
+                        <textarea id="bulkBioKeywordInput" placeholder="Paste multiple keywords, one per line" rows="4"></textarea>
+                        <button type="button" id="addBulkBioKeywords">Add All Keywords</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>🔄 Deduplication & Cleanup</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label>Automatic Cleanup:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="enableDeduplication" checked> Remove duplicates automatically</label>
+                        <label><input type="checkbox" id="autoRemoveProcessed" checked> Remove processed profiles from extraction list</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>⏱️ Stop Conditions</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label for="maxProfiles">Max Profiles to Find (0 = no limit):</label>
+                    <input type="number" id="maxProfiles" value="0" min="0" placeholder="e.g. 100" />
+                    <small class="help-text">Stop automatically when this many profiles are found</small>
+                </div>
+
+                <div class="setting-item">
+                    <label for="maxRunTime">Max Run Time in Minutes (0 = no limit):</label>
+                    <input type="number" id="maxRunTime" value="0" min="0" placeholder="e.g. 30" />
+                    <small class="help-text">Stop automatically after this many minutes</small>
+                </div>
+
+                <div class="setting-item">
+                    <label for="maxDepth">Max Recursion Depth:</label>
+                    <input type="number" id="maxDepth" value="20" min="1" max="50" />
+                    <small class="help-text">Maximum depth for recursive network scraping (1-50)</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="section section-primary">
+            <h3>👥 Multi-Account Management</h3>
+            <div class="account-setup">
+                <div class="account-form">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="accountName">Account Name</label>
+                            <input type="text" id="accountName" placeholder="e.g. Account1" />
+                        </div>
+                        <div class="form-group">
+                            <label for="accountAuthToken">Auth Token</label>
+                            <input type="text" id="accountAuthToken" placeholder="Twitter auth token" />
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group full-width">
+                            <label for="accountProxyString">Proxy (Optional)</label>
+                            <input type="text" id="accountProxyString" placeholder="ip:port:user:pass" />
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="button" id="testProxy" class="btn-outline">Test Proxy</button>
+                        <button type="button" id="addAccount" class="btn-primary">Add Account</button>
+                    </div>
+                    <small class="help-text">Format: <code>45.145.57.235:11332:user:password123</code></small>
+                    <div id="proxyTestResult" class="proxy-test-result" style="display: none;"></div>
+                </div>
+
+                <div class="bulk-account-section">
+                    <h4>Add Multiple Accounts (Bulk)</h4>
+                    <div class="bulk-input-section">
+                        <label for="bulkAccountInput">Add Multiple Accounts (one per line):</label>
+                        <textarea id="bulkAccountInput" placeholder="Paste account details, one per line:&#10;ip:port:user:pass:authtoken&#10;45.145.57.235:11332:user1:pass123:auth_token_here&#10;192.168.1.1:8080:user2:pass456:another_auth_token" rows="6"></textarea>
+                        <button type="button" id="addBulkAccounts">Add All Accounts</button>
+                    </div>
+                    <small class="help-text">Format: <code>ip:port:user:pass:authtoken</code> (user/pass for proxy, authtoken for Twitter auth)</small>
+                </div>
+
+                <div class="accounts-overview">
+                    <h4>Active Accounts <span id="accountCount" class="count-badge">0</span></h4>
+                    <div id="accountsList" class="accounts-list">
+                        <div class="empty-state">
+                            <p>No accounts added yet</p>
+                            <small>Add your first account above to get started</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>💾 Auto-Export Settings</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label>Automatic Export:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="enableAutoExport"> Enable automatic CSV export</label>
+                    </div>
+                    <small class="help-text">Export results automatically without manual intervention</small>
+                </div>
+
+                <div class="setting-item" id="autoExportSettings" style="display: none;">
+                    <label for="autoExportInterval">Export every X profiles:</label>
+                    <input type="number" id="autoExportInterval" value="10000" min="100" max="100000" step="100" />
+                    <small class="help-text">Export CSV file every X profiles found (minimum: 100)</small>
+                </div>
+
+                <div class="setting-item" id="autoResetSettings" style="display: none;">
+                    <label>After Export Actions:</label>
+                    <div class="checkbox-group">
+                        <label><input type="checkbox" id="autoResetAfterExport" checked> Clear results after export to save memory</label>
+                        <label><input type="checkbox" id="continueAfterExport" checked> Continue scraping after export</label>
+                    </div>
+                    <small class="help-text">⚠️ Clear results recommended for million+ profiles to avoid memory issues</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>⚡ Performance Settings</h3>
+            <div class="filter-settings">
+                <div class="setting-item">
+                    <label for="maxConcurrentWorkers">Max Concurrent Workers:</label>
+                    <input type="number" id="maxConcurrentWorkers" value="5" min="1" max="20" />
+                    <small class="help-text">Number of parallel scraping workers (1-20)</small>
+                </div>
+
+                <div class="setting-item">
+                    <label>Random Delay Between Requests:</label>
+                    <div class="input-group">
+                        <input type="number" id="globalRequestDelayMin" value="500" min="100" max="5000" placeholder="Min ms" />
+                        <span>to</span>
+                        <input type="number" id="globalRequestDelayMax" value="1000" min="100" max="10000" placeholder="Max ms" />
+                    </div>
+                    <small class="help-text">Random delay between API requests to avoid rate limiting</small>
+                </div>
+
+                <div class="setting-item">
+                    <label>Random Pause After Rate Limit:</label>
+                    <div class="input-group">
+                        <input type="number" id="rateLimitPauseTimeMin" value="60" min="10" max="300" placeholder="Min sec" />
+                        <span>to</span>
+                        <input type="number" id="rateLimitPauseTimeMax" value="120" min="10" max="600" placeholder="Max sec" />
+                    </div>
+                    <small class="help-text">Random pause duration when rate limited is detected</small>
+                </div>
+
+                <div class="setting-item">
+                    <label for="maxPagesPerPost">Max Pages Per Post:</label>
+                    <input type="number" id="maxPagesPerPost" value="10" min="1" max="50" />
+                    <small class="help-text">Maximum pagination pages for comments extraction</small>
+                </div>
+
+                <div class="setting-item">
+                    <label for="maxPagesPerAccount">Max Pages Per Account:</label>
+                    <input type="number" id="maxPagesPerAccount" value="10" min="1" max="100" />
+                    <small class="help-text">Maximum pagination pages for tweet extraction per account</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>Controls</h3>
+            <div class="controls">
+                <button id="saveSettings" class="btn-success">💾 Save Settings</button>
+                <button id="resetToDefaults" class="btn-warning">🔄 Reset All Data</button>
+                <button id="startScraping" class="btn-primary">Start Scraping</button>
+                <button id="stopScraping" class="btn-danger" disabled>Stop Scraping</button>
+                <button id="clearResults" class="btn-secondary">Clear Results</button>
+            </div>
+            <small class="help-text">💡 Having cache issues? Use "Reset All Data" to clear everything and start fresh.</small>
+        </div>
+
+        <div class="section">
+             <h3>Statistics <button id="showDetailedStats" class="btn-small">📊 Detailed Stats</button></h3>
+             <div class="stats">
+                 <div class="stat-item">
+                     <span class="stat-label">Profiles Checked:</span>
+                     <span id="profilesChecked">0</span>
+                 </div>
+                 <div class="stat-item">
+                     <span class="stat-label">Profiles Found:</span>
+                     <span id="profilesFound">0</span>
+                 </div>
+                 <div class="stat-item">
+                     <span class="stat-label">Current Depth:</span>
+                     <span id="currentDepth">0</span>
+                 </div>
+                 <div class="stat-item">
+                     <span class="stat-label">Reference Queue:</span>
+                     <span id="referenceQueueSize">0</span>
+                 </div>
+                 <div class="stat-item">
+                     <span class="stat-label">Validation Queue:</span>
+                     <span id="validationQueueSize">0</span>
+                 </div>
+             </div>
+         </div>
+
+        <div class="section">
+            <h3>Results <button id="exportResults" class="btn-small">Export CSV</button></h3>
+            <div id="resultsList" class="results-list">
+                <div class="profile-count-display">
+                    <p class="profile-count">Profiles found: <span id="currentProfileCount">0</span></p>
+                    <p class="profile-count-note">Profiles are automatically saved to CSV file. Check the extension folder for the latest scraping_session_*.csv file.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>Live Activity Logs <button id="clearLogs" class="btn-small">Clear</button></h3>
+            <div class="logs-controls">
+                <label><input type="checkbox" id="autoScroll" checked> Auto-scroll</label>
+                <div class="log-level-control">
+                    <label>Log Level:</label>
+                    <select id="logLevel">
+                        <option value="debug">Debug (Very Verbose)</option>
+                        <option value="info" selected>Info (Recommended)</option>
+                        <option value="warn">Warning</option>
+                        <option value="error">Error Only</option>
+                    </select>
+                </div>
+            </div>
+            <div id="logsList" class="logs-list">
+                <p class="log-item">Bot ready - Waiting for commands...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Stats Modal -->
+    <div id="detailedStatsModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>📊 Detailed Scraping Statistics</h2>
+                <div class="modal-actions">
+                    <button id="refreshDetailedStats" class="btn-small">🔄 Refresh</button>
+                    <button id="closeDetailedStats" class="close-btn">&times;</button>
+                </div>
+            </div>
+            <div class="modal-body">
+                <div class="stats-section">
+                    <h3>Per-Account Statistics</h3>
+                    <div id="accountStatsList" class="account-stats-list">
+                        <p class="no-data">No account statistics available yet.</p>
+                    </div>
+                </div>
+
+                <div class="stats-section">
+                    <h3>All Scraped Accounts</h3>
+                    <div id="scrapedAccountsList" class="scraped-list">
+                        <p class="no-data">No accounts scraped yet.</p>
+                    </div>
+                </div>
+
+                <div class="stats-section">
+                    <h3>All Scraped Posts</h3>
+                    <div id="scrapedPostsList" class="scraped-list">
+                        <p class="no-data">No posts scraped yet.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
